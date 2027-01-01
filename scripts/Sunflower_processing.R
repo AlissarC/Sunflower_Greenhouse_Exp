@@ -220,7 +220,7 @@ Iso_leaf_traits$Km<-calc_km_pa(temp = Iso_leaf_traits$tmp, z = Iso_leaf_traits$z
 names(Iso_leaf_traits)
 ##################### Beta calculus ######################################
 Iso_leaf_traits$D <- Iso_leaf_traits$VPD*1000
-Iso_leaf_traits$ca <- 420
+Iso_leaf_traits$ca <- 420 * 1e-6 * Iso_leaf_traits$patm
 Iso_leaf_traits$beta_num <- 1.6 * Iso_leaf_traits$nstar * Iso_leaf_traits$D * ((Iso_leaf_traits$chi-Iso_leaf_traits$gammastar_pa/Iso_leaf_traits$ca) ^ 2)
 Iso_leaf_traits$beta_denom <- ((1 - Iso_leaf_traits$chi)^2) * (Iso_leaf_traits$Km + Iso_leaf_traits$gammastar_pa)
 
@@ -245,7 +245,7 @@ transpiration_final <- transpiration %>%
   filter(DAD == max(DAD, na.rm = TRUE)) %>%
   slice_tail(n = 1) %>%
   ungroup() %>%
-  select(n_trt,Drought_trt,plant_id,DAD,
+  dplyr::select(n_trt,Drought_trt,plant_id,DAD,
          transpiration_cumul_L,Cumulative_N_mg, Sum_DS_daily)
 transpiration_final
 names(transpiration_final)
