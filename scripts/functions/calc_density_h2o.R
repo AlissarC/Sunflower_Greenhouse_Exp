@@ -5,7 +5,7 @@ calc_density_h2o = function(temp, z){ # temp in °C and z in m
 	patm = calc_patm(z)
 	
 	# Calculate lambda, (bar cm**3)/g:
-    my_lambda = 1788.316 + 1.55053*temp + -0.4695911*temp*temp + (3.096363e-3)*temp*temp*temp + -(7.341182e-6)*temp*temp*temp*temp
+    my_lambda = 1788.316 + 21.55053*temp + -0.4695911*temp*temp + (3.096363e-3)*temp*temp*temp + -(7.341182e-6)*temp*temp*temp*temp
 
     # Calculate po, bar
     po = 5918.499 + 58.05267*temp + -1.1253317*temp*temp + (6.6123869e-3)*temp*temp*temp + -(1.4661625e-5)*temp*temp*temp*temp
