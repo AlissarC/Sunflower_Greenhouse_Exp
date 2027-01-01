@@ -24,7 +24,7 @@ data <- data.frame(
 # Custom colors
 col_N <- c(
   "HN" = "#440154",  # dark blue
-  "LN" = "#AADC32"   # viridis-like green
+  "LN" = "#527A1B"   # viridis-like green
 )
 
 # Plot
@@ -41,7 +41,7 @@ Fig1a_H <- ggplot(data, aes(x = Drought, y = beta_leaf,
   
   labs(
     x = "Drought severity ",
-    y = expression(beta[leaf])
+    y = expression(beta[leaf] ~ "and" ~ beta[plant])
   ) +
   
   theme_classic(base_size = 15) +
@@ -73,9 +73,11 @@ Figure1 <- plot_grid(
 )
 Figure1
 
-ggsave("../Fig/Fig1.png",Figure1,width = 12,height = 7,units = "in")
-ggsave("../Fig/Fig1.tiff",Figure1,width = 12,height = 6,units = "in", dpi = 600, compression="lzw")
+ggsave("../Fig/Fig1.png",Figure1,width = 14,height = 7,units = "in")
+ggsave("../Fig/Fig1.tiff",Figure1,width = 14,height = 6,units = "in", dpi = 600, compression="lzw")
 
+ggsave(filename = "../Fig/Fig1.pdf",plot = Figure1,device = cairo_pdf,width = 8,
+       height = 6,units = "in",bg = "white")
 ############################## Fig 2##################################################
 
 Fig_2_data <- read.csv('../input/transpiration_all.csv')
@@ -105,7 +107,7 @@ Fig2a <- ggplot(data = HNSPD, aes(x = DAD, y = SWC.FC, color = plant_id)) +
         panel.grid.major = element_line(colour = "grey"),
         panel.border = element_rect(colour = "black", fill = NA, size = 1)) +
   #ylab(expression(italic('FC')[''] *' (g water g soil' ^ '-1' * ')')) +
-  ylab(expression(italic('SWC')['%FC,t']))+
+  ylab(expression(italic('SWC')['FC,t']))+
   xlab(expression (italic('DAD')))+
   labs(title = "HN-SPD")  
 Fig2a
@@ -128,7 +130,7 @@ Fig2b <- ggplot(data = LNSPD, aes(x = DAD, y = SWC.FC, color = plant_id)) +
         panel.grid.major = element_line(colour = "gray"),
         panel.border = element_rect(colour = "black", fill = NA, size = 1)) +
   #ylab(expression(italic('FC')[''] *' (g water g soil' ^ '-1' * ')')) +
-  ylab(expression(italic('SWC')['%FC,t']))+
+  ylab(expression(italic('SWC')['FC,t']))+
   xlab(expression (italic('DAD')))+
   labs(title = "LN-SPD")  # Add title here
 Fig2b
@@ -151,7 +153,7 @@ Fig2c <- ggplot(data = HNFDD, aes(x = DAD, y = SWC.FC, color = plant_id)) +
         panel.grid.major = element_line(colour = "grey"),
         panel.border = element_rect(colour = "black", fill = NA, size = 1)) +
   #ylab(expression(italic('FC')[''] *' (g water g soil' ^ '-1' * ')')) +
-  ylab(expression(italic('SWC')['%FC,t']))+
+  ylab(expression(italic('SWC')['FC,t']))+
   xlab(expression (italic('DAD')))+
   labs(title = "HN-FDD")  # Add title here
 Fig2c
@@ -174,7 +176,7 @@ Fig2d <- ggplot(data = LNFDD, aes(x = DAD, y = SWC.FC, color = plant_id)) +
         panel.grid.major = element_line(colour = "grey"),
         panel.border = element_rect(colour = "black", fill = NA, size = 1)) +
   #ylab(expression(italic('FC')[''] *' (g water g soil' ^ '-1' * ')')) +
-  ylab(expression(italic('SWC')['%FC,t']))+
+  ylab(expression(italic('SWC')['FC,t']))+
   xlab(expression (italic('DAD')))+
   labs(title = "LN-FDD")  
 Fig2d
@@ -199,6 +201,26 @@ grid.text("(d)", x = 0.60, y = 0.48, just = "left", gp = gpar(fontsize = 24, fon
 
 dev.off()
 
+
+cairo_pdf(filename = "../Fig/Fig2.pdf", 
+          width = 16, height = 14)
+
+grid.newpage()
+grid.draw(Fig2)
+
+grid.text("(a)", x = 0.1, y = 0.98, just = "left",
+          gp = gpar(fontsize = 24, fontface = "bold"))
+
+grid.text("(b)", x = 0.60, y = 0.98, just = "left",
+          gp = gpar(fontsize = 24, fontface = "bold"))
+
+grid.text("(c)", x = 0.1, y = 0.48, just = "left",
+          gp = gpar(fontsize = 24, fontface = "bold"))
+
+grid.text("(d)", x = 0.60, y = 0.48, just = "left",
+          gp = gpar(fontsize = 24, fontface = "bold"))
+
+dev.off()
 ##################### Evolution of Gs with DSI ########################
 ############## load data #################################################################### 
 stat_all <- read.csv("../output/sunflower_clean.csv")
@@ -211,37 +233,122 @@ gs_figure<- stat_all %>%
 table(gs_figure$Drought_trt)
 table(gs_figure$time)
 
+################## N levels and colours ########################################
+
+N_values <- c(525, 560, 1575, 1680)
+
+pal_N <- c(
+  "#459B48",
+  "#238B82",
+  "#8055A6",
+  "#40145F"
+)
+
+N_positions <- scales::rescale(N_values)
+
+################## Statistical model ###########################################
+
 model_gs <- lm(gs_420 ~ DSI, data = gs_figure)
-Anova(model_gs) # P <0.0011
+
+anova(model_gs)
+
+# Automatically extract the p-value
+p_gs <- coef(summary(model_gs))["DSI", "Pr(>|t|)"]
+
+p_label <- if (p_gs < 0.001) {
+  "italic(P) < 0.001"
+} else {
+  sprintf("italic(P) == %.3f", p_gs)
+}
+
+################## Figure ######################################################
 
 gs_DS <- ggplot(gs_figure, aes(x = DSI, y = gs_420)) +
-  geom_point(aes(shape = factor(Drought_trt), color = Cumulative_N_mg),
-             size = 3.5, alpha = 1) +
-  scale_shape_manual(values = c(17, 15, 16), name = "Drought Scenario") +
-  scale_color_viridis_c(option = "viridis", direction = -1, name = "N level", end = 0.95) +
-  geom_smooth(method = "lm", se = TRUE, color = "black", linewidth = 1) +
-  annotate("text", x = 0.2, y = 1.4, label = "italic(P) < 0.001",size = 5, parse=TRUE) +
+  
+  # Regression line only if significant
+  {if (p_gs < 0.05)
+    geom_smooth(
+      method = "lm",
+      formula = y ~ x,
+      se = TRUE,
+      colour = "black",
+      fill = "darkgrey",
+      alpha = 0.2,
+      linewidth = 1
+    )
+  } +
+  
+  # Transparent points with dark outlines
+  geom_point(
+    aes(
+      shape = factor(Drought_trt),
+      fill = Cumulative_N_mg
+    ),
+    colour = "grey20",
+    stroke = 0.6,
+    size = 3.5
+  ) +
+  
+  # Drought scenario shapes
+  scale_shape_manual(
+    values = c(24, 22, 21),
+    name = "Drought Scenario"
+  ) +
+  
+  # Continuous nitrogen gradient
+  scale_fill_gradientn(
+    colours = scales::alpha(pal_N, 0.6),
+    values = N_positions,
+    limits = range(N_values),
+    breaks = c(525, 1100, 1680),
+    name = "N level",
+    guide = guide_colourbar(
+      barheight = grid::unit(4, "cm"),
+      order = 1
+    )
+  ) +
+  
+  # Drought scenario legend
+  guides(
+    shape = guide_legend(
+      override.aes = list(fill = "white", size = 4),
+      order = 2
+    )
+  ) +
+  
+  # Statistical significance
+  annotate(
+    "text",
+    x = 0.2, y = 1.4,
+    label = p_label,
+    size = 5,
+    parse = TRUE
+  ) +
+  
+  # Axis labels
+  labs(
+    x = expression(italic(DSI)),
+    y = expression(g[s] ~ (mol ~ H[2]*O ~ m^{-2} ~ s^{-1}))
+  ) +
+  
   theme_classic(base_size = 16) +
+  
   theme(
     legend.position = "right",
     legend.title = element_text(size = 14),
     legend.text  = element_text(size = 12),
-    axis.title.y = element_text(size = 18, colour = "black"),
-    axis.title.x = element_text(size = 18, colour = "black"),
+    axis.title   = element_text(size = 18, colour = "black"),
     axis.text    = element_text(size = 14, colour = "black"),
-    plot.background  = element_rect(fill = "white", colour = NA),
-    panel.background = element_rect(fill = "white", colour = NA),
-    axis.line = element_line(linewidth = 0.8, colour = "black")) +
-  
-  ylab(expression(g[s] ~ (µmol ~ H[2]*O ~ m^{-2} ~ s^{-1}))) +
-  xlab(expression(italic('DSI')))
+    axis.line    = element_line(linewidth = 0.8, colour = "black")
+  )
 
 gs_DS
 
  ############# Figure 3 ############################
 ggsave("../Fig/Fig3.png",gs_DS,width = 6,height = 4,units = "in")
 ggsave("../Fig/Fig3.tiff",gs_DS,width = 6,height = 4,units = "in", dpi = 600, compression="lzw")
-
+ggsave(filename = "../Fig/Fig3.pdf",plot = gs_DS,device = cairo_pdf,width = 8,
+  height = 6,units = "in",bg = "white")
 ################################### Figure 4 ##################################
 theme_pub <- theme(
   axis.title = element_text(size = 18, colour = "black"),
@@ -278,9 +385,12 @@ Fig4 <- ((betaleaf_plot_t4 | Ncost_plot_t4) /
 
 Fig4
 
-ggsave("../Fig/Fig4.png",Fig4,width = 12,height = 7,units = "in")
-ggsave("../Fig/Fig4.tiff",Fig4,width = 12,height = 6,units = "in", dpi = 600, compression="lzw")
+ggsave("../Fig/Fig4.png",Fig4,width = 12,height = 9,units = "in")
+ggsave("../Fig/Fig4.tiff",Fig4,width = 12,height = 9,units = "in", dpi = 800, compression="lzw")
 
+
+ggsave(filename = "../Fig/Fig4.pdf",plot = Fig4,device = cairo_pdf,width = 10,
+       height = 6,units = "in",bg = "white")
 ##################### Figure S1 #########################################
 fig_S1_subset = subset(gs_figure, Drought_trt %in% c("SPD", "FDD"))
 
