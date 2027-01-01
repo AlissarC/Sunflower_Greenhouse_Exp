@@ -51,243 +51,356 @@ densityPlot(residuals(betaleaf_lm_t4))
 residuals <- resid(betaleaf_lm_t4)
 hist(residuals, breaks = 20, main = "Histogram of Residuals") ## not bad
 
+################## N levels and colors ########################################
 
-############################ set this for all figures in this script #####################################
 cumul_N_levels <- c(540, 1620)
-# prediction grid
-DSI_range_t4 <- seq(from = min(stat_t4$DSI, na.rm = TRUE), to = max(stat_t4$DSI, na.rm = TRUE),
+
+# Actual  N levels
+N_values <- c(525, 560, 1575, 1680)
+
+# Color gradient
+pal_N <- c("#a1d99b",   "#31a354",  "#8055A6",  "#40145F")
+
+N_positions <- scales::rescale(N_values)
+
+################## Prediction grid #############################################
+DSI_range_t4 <- seq(
+  min(stat_t4$DSI, na.rm = TRUE),
+  max(stat_t4$DSI, na.rm = TRUE),
   length.out = 400)
-#######################################################################################################
 
-newdat_t4_betaleaf <- expand.grid(DSI  = DSI_range_t4, Cumul_N = cumul_N_levels)
+newdat_t4<- expand.grid(
+  DSI = DSI_range_t4,
+  Cumul_N = cumul_N_levels)
 
-# Predictions + 95% confidence interval 
-pred_log_betaleaf <- predict(betaleaf_lm_t4, newdata = newdat_t4_betaleaf, interval = "confidence")
-newdat_t4_betaleaf$fit <- exp(pred_log_betaleaf[, "fit"])
-newdat_t4_betaleaf$lwr <- exp(pred_log_betaleaf[, "lwr"])
-newdat_t4_betaleaf$upr <- exp(pred_log_betaleaf[, "upr"])
-names(newdat_t4_betaleaf)
+################## Predictions ################################################
+pred_log_betaleaf <- predict(
+  betaleaf_lm_t4,
+  newdata = newdat_t4,
+  interval = "confidence")
+newdat_t4$fit <- exp(pred_log_betaleaf[, "fit"])
+newdat_t4$lwr <- exp(pred_log_betaleaf[, "lwr"])
+newdat_t4$upr <- exp(pred_log_betaleaf[, "upr"])
 
-#################################################################################################
-slopes_betaleaf<-  emtrends(betaleaf_lm_t4, ~ Cumul_N, var = "DSI",
-         at = list(Cumul_N = c(540, 1620)))
-summary(slopes_betaleaf, infer = c(TRUE, TRUE))
-################## Figures : betaleaf ################################################
+################## Slope significance ##########################################
 
-# colors
-pal_line <- viridis(100, option = "viridis", direction = -1)
-col_540  <- pal_line[10]
-col_1620 <- pal_line[90]
+slopes_betaleaf <- emtrends(
+  betaleaf_lm_t4, ~ Cumul_N, var = "DSI",
+  at = list(Cumul_N = cumul_N_levels))
 
-betaleaf_plot_t4 <- ggplot(stat_t4, aes(x = DSI, y = betaleaf)) +
+slopes_summary <- as.data.frame(
+  summary(slopes_betaleaf, infer = c(TRUE, TRUE)))
+
+print(slopes_summary)
+
+# Select significant slopes
+sig_N <- subset(slopes_summary, p.value < 0.05)$Cumul_N
+pred_t4 <- subset(newdat_t4, Cumul_N %in% sig_N)
+
+################## Figure: betaleaf ############################################
+betaleaf_plot_t4 <- ggplot(stat_t4, aes(x = DSI)) +
+
+  geom_ribbon(
+    data = pred_t4,
+    aes(ymin = lwr, ymax = upr, fill = Cumul_N, group = Cumul_N),
+    alpha = 0.12,
+    colour = NA,
+    show.legend = FALSE) +
   
-  geom_point(aes(shape = factor(Drought_trt), color = Cumul_N),
-             size = 3.5, alpha = 1) +
-  scale_shape_manual(values = c(17, 15, 16), name = "Drought Scenario") +
-  scale_color_viridis_c(option = "cviridis", direction = -1, name = "N level", end = 0.95) +
+  geom_line(
+    data = pred_t4,
+    aes(y = fit, colour = Cumul_N, group = Cumul_N),
+    linewidth = 2,
+    linetype = "solid",
+    show.legend = FALSE) +
   
-  geom_ribbon(data = subset(newdat_t4_betaleaf, Cumul_N == 540),aes(x = DSI, ymin = lwr, ymax = upr),
-    inherit.aes = FALSE,fill = col_540, alpha = 0.10, colour = NA) +
+  geom_point(
+    aes(
+      y = betaleaf,
+      shape = factor(Drought_trt),
+      fill = Cumul_N),
+    colour = "grey20",
+    stroke = 0.6,
+    size = 3.5, alpha=0.8) +
   
-  geom_ribbon(data = subset(newdat_t4_betaleaf, Cumul_N == 1620),aes(x = DSI, ymin = lwr, ymax = upr),
-    inherit.aes = FALSE,fill = col_1620, alpha = 0.10, colour = NA) +
+  scale_shape_manual(
+    values = c(24, 22, 21),
+    name = "Drought Scenario") +
   
-  # fit lines
-  geom_line(data = subset(newdat_t4_betaleaf, Cumul_N == 540),aes(x = DSI, y = fit),
-    inherit.aes = FALSE,color = col_540, linewidth = 2.1, alpha = 0.95, linetype = "dashed") +
+  scale_fill_gradientn(
+    colours = scales::alpha(pal_N, 0.6),
+    values = N_positions,
+    limits = range(N_values),
+    breaks = c(525, 1100, 1680),
+    name = "N level",
+    guide = guide_colourbar(
+      barheight = grid::unit(4, "cm"),
+      order = 1 )) +
+
+  scale_colour_gradientn(
+    colours = pal_N,
+    values = N_positions,
+    limits = range(N_values),
+    guide = "none" ) +
   
-  geom_line(data = subset(newdat_t4_betaleaf, Cumul_N == 1620),aes(x = DSI, y = fit),
-    inherit.aes = FALSE,color = col_1620, linewidth = 2.1, alpha = 0.95) +
+  guides(
+    shape = guide_legend(
+      override.aes = list(fill = "white", size = 4),
+      order = 2)) +
   
   coord_cartesian(xlim = range(DSI_range_t4)) +
   
+  labs(
+    x = expression(italic(DSI)),
+    y = expression(italic(beta)["leaf"])) +
+  
   theme_classic(base_size = 16) +
+  
   theme(
     legend.position = "right",
     legend.title = element_text(size = 14),
     legend.text  = element_text(size = 12),
-    axis.title.y = element_text(size = 18, colour = "black"),
-    axis.title.x = element_text(size = 18, colour = "black"),
+    axis.title   = element_text(size = 18, colour = "black"),
     axis.text    = element_text(size = 14, colour = "black"),
-    plot.background  = element_rect(fill = "white", colour = NA),
-    panel.background = element_rect(fill = "white", colour = NA),
-    axis.line = element_line(linewidth = 0.8, colour = "black")) +
-  
-  ylab(expression(italic('β')['leaf'])) +
-  xlab(expression(italic('DSI')))
+    axis.line    = element_line(linewidth = 0.8))
 
 betaleaf_plot_t4
 
-############################################ Cost Nitrogen whole plant ##################################
-hist(stat_t4$Ncost)
-hist(log(stat_t4$Ncost))
-
-Cost_nitrogen_lm_t4 <- lm(Ncost ~ Cumul_N*DSI,
-                            data = stat_t4)
-Anova(Cost_nitrogen_lm_t4)# N and interaction effects 
-
-shapiro.test(residuals(Cost_nitrogen_lm_t4)) # 0.22
-outlierTest(Cost_nitrogen_lm_t4)  ### 
-AIC(Cost_nitrogen_lm_t4) # 517.788
-vif(Cost_nitrogen_lm_t4) # no colinerarity
-plot(resid(Cost_nitrogen_lm_t4) ~ fitted(Cost_nitrogen_lm_t4)) ## good
-r.squaredGLMM(Cost_nitrogen_lm_t4) ## marginal : 0.238, conditional: 0.24
-summary(Cost_nitrogen_lm_t4) 
-qqnorm(residuals(Cost_nitrogen_lm_t4))
-qqline(residuals(Cost_nitrogen_lm_t4))
-densityPlot(residuals(Cost_nitrogen_lm_t4))
-
-residuals <- resid(Cost_nitrogen_lm_t4)
-hist(residuals, breaks = 20, main = "Histogram of Residuals") ## not bad
-
-newdat_t4_Ncost <- expand.grid(DSI  = DSI_range_t4, Cumul_N = cumul_N_levels)
-
-# Predictions + 95% confidence interval 
-pred_Ncost <- predict(Cost_nitrogen_lm_t4,
-                      newdata = newdat_t4_Ncost,
-                      interval = "confidence")
-
-newdat_t4_Ncost$fit <- pred_Ncost[, "fit"]
-newdat_t4_Ncost$lwr <- pred_Ncost[, "lwr"]
-newdat_t4_Ncost$upr <- pred_Ncost[, "upr"]
-
-#################################################################################################
-slopes_Ncost<-  emtrends(Cost_nitrogen_lm_t4, ~ Cumul_N, var = "DSI",
-                             at = list(Cumul_N = c(540, 1620)))
-summary(slopes_Ncost, infer = c(TRUE, TRUE))
-################## Figures : Ncost ################################################
-
-# colors
-pal_line <- viridis(100, option = "viridis", direction = -1)
-col_540  <- pal_line[10]
-col_1620 <- pal_line[90]
-
-Ncost_plot_t4 <- ggplot(stat_t4, aes(x = DSI, y = Ncost)) +
-  
-  geom_point(aes(shape = factor(Drought_trt), color = Cumul_N),
-             size = 3.5, alpha = 1) +
-  scale_shape_manual(values = c(17, 15, 16), name = "Drought Scenario") +
-  scale_color_viridis_c(option = "cviridis", direction = -1, name = "N level", end = 0.95) +
-  
-  geom_ribbon(data = subset(newdat_t4_Ncost, Cumul_N == 540),aes(x = DSI, ymin = lwr, ymax = upr),
-              inherit.aes = FALSE,fill = col_540, alpha = 0.10, colour = NA) +
-  
-  geom_ribbon(data = subset(newdat_t4_Ncost, Cumul_N == 1620),aes(x = DSI, ymin = lwr, ymax = upr),
-              inherit.aes = FALSE,fill = col_1620, alpha = 0.10, colour = NA) +
-  
-  # fit lines
-  geom_line(data = subset(newdat_t4_Ncost, Cumul_N == 540),aes(x = DSI, y = fit),
-            inherit.aes = FALSE,color = col_540, linewidth = 2.1, alpha = 0.95) +
-  
-  geom_line(data = subset(newdat_t4_Ncost, Cumul_N == 1620),aes(x = DSI, y = fit),
-            inherit.aes = FALSE,color = col_1620, linewidth = 2.1, alpha = 0.95, linetype = "dashed") +
-  
-  coord_cartesian(xlim = range(DSI_range_t4)) +
-  
-  theme_classic(base_size = 16) +
-  theme(
-    legend.position = "right",
-    legend.title = element_text(size = 14),
-    legend.text  = element_text(size = 12),
-    axis.title.y = element_text(size = 18, colour = "black"),
-    axis.title.x = element_text(size = 18, colour = "black"),
-    axis.text    = element_text(size = 14, colour = "black"),
-    plot.background  = element_rect(fill = "white", colour = NA),
-    panel.background = element_rect(fill = "white", colour = NA),
-    axis.line = element_line(linewidth = 0.8, colour = "black")) +
-  
-  ylab(expression(italic(b)[plant] ~(g ~ roots ~ gN ~ leaves^{-1}))) +
-  xlab(expression(italic('DSI')))
-Ncost_plot_t4
-
-
+###############################################################################
 ######################## Ecost ############################################
 hist(stat_t4$Ecost)
 hist(log(stat_t4$Ecost))
 
-Cost_trans_roots_lm_t4_bis <- lm(Ecost_bis~ Cumul_N*DSI,
-                             data = stat_t4)
-
-Anova(Cost_trans_roots_lm_t4_bis) 
-
-Cost_trans_roots_lm_t4 <- lm(Ecost~ Cumul_N*DSI,
+Ecost_lm_t4 <- lm(log(Ecost)~ Cumul_N*DSI,
                                data = stat_t4)
 
-Anova(Cost_trans_roots_lm_t4) # Nothing
+Anova(Ecost_lm_t4) # Nothing
 
-summary(Cost_trans_roots_lm_t4)
-shapiro.test(residuals(Cost_trans_roots_lm_t4)) 
-outlierTest(Cost_trans_roots_lm_t4)  ### p = 0.11
-AIC(Cost_trans_roots_lm_t4) # 94.13
-vif(Cost_trans_roots_lm_t4) # no colinerarity
-plot(resid(Cost_trans_roots_lm_t4) ~ fitted(Cost_trans_roots_lm_t4)) ## good
-r.squaredGLMM(Cost_trans_roots_lm_t4) ## marginal : 0.05, conditional: 0.05
-summary(Cost_trans_roots_lm_t4) 
-qqnorm(residuals(Cost_trans_roots_lm_t4))
-qqline(residuals(Cost_trans_roots_lm_t4))
-densityPlot(residuals(Cost_trans_roots_lm_t4))
+summary(Ecost_lm_t4)
+shapiro.test(residuals(Ecost_lm_t4)) 
+outlierTest(Ecost_lm_t4)  ### p = 0.11
+AIC(Ecost_lm_t4) # 94.13
+vif(Ecost_lm_t4) # no colinerarity
+plot(resid(Ecost_lm_t4) ~ fitted(Ecost_lm_t4)) ## good
+r.squaredGLMM(Ecost_lm_t4) ## marginal : 0.05, conditional: 0.05
+summary(Ecost_lm_t4) 
+qqnorm(residuals(Ecost_lm_t4))
+qqline(residuals(Ecost_lm_t4))
+densityPlot(residuals(Ecost_lm_t4))
 
-residuals <- resid(Cost_trans_roots_lm_t4)
+residuals <- resid(Ecost_lm_t4)
 hist(residuals, breaks = 20, main = "Histogram of Residuals") ## not bad
 
+################## Predictions ################################################
+pred_Ecost <- predict(
+  Ecost_lm_t4,
+  newdata = newdat_t4,
+  interval = "confidence")
+newdat_t4$fit <- exp(pred_Ecost[, "fit"])
+newdat_t4$lwr <- exp(pred_Ecost[, "lwr"])
+newdat_t4$upr <- exp(pred_Ecost[, "upr"])
 
-newdat_t4_Ecost <- expand.grid(DSI  = DSI_range_t4, Cumul_N = cumul_N_levels)
+################## Slope significance ##########################################
 
-# Predictions + 95% confidence interval 
-pred_Ecost <- predict(Cost_trans_roots_lm_t4,
-                      newdata = newdat_t4_Ecost,
-                      interval = "confidence")
+slopes_Ecost <- emtrends(
+  Ecost_lm_t4, ~ Cumul_N, var = "DSI",
+  at = list(Cumul_N = cumul_N_levels))
 
-newdat_t4_Ecost$fit <- pred_Ecost[, "fit"]
-newdat_t4_Ecost$lwr <- pred_Ecost[, "lwr"]
-newdat_t4_Ecost$upr <- pred_Ecost[, "upr"]
+slopes_summary <- as.data.frame(
+  summary(slopes_Ecost, infer = c(TRUE, TRUE)))
 
-#################################################################################################
+print(slopes_summary)
 
-################## Figures : Ecost ################################################
-# colors
-pal_line <- viridis(100, option = "cviridis", direction = -1)
-col_540  <- pal_line[10]
-col_1620 <- pal_line[90]
+# Select significant slopes
+sig_N <- subset(slopes_summary, p.value < 0.05)$Cumul_N
+pred_t4 <- subset(newdat_t4, Cumul_N %in% sig_N)
 
-Ecost_plot_t4 <- ggplot(stat_t4, aes(x = DSI, y = Ecost)) +
+################## Figure: Ecost ############################################
+Ecost_plot_t4 <- ggplot(stat_t4, aes(x = DSI)) +
   
-  geom_point(aes(shape = factor(Drought_trt), color = Cumul_N),
-             size = 3.5, alpha = 1) +
-  scale_shape_manual(values = c(17, 15, 16), name = "Drought Scenario") +
-  scale_color_viridis_c(option = "viridis", direction = -1, name = "N level", end = 0.95) +
+  geom_ribbon(
+    data = pred_t4,
+    aes(ymin = lwr, ymax = upr, fill = Cumul_N, group = Cumul_N),
+    alpha = 0.12,
+    colour = NA,
+    show.legend = FALSE) +
   
-  geom_ribbon(data = subset(newdat_t4_Ecost, Cumul_N == 540),aes(x = DSI, ymin = lwr, ymax = upr),
-              inherit.aes = FALSE,fill = col_540, alpha = 0.10, colour = NA) +
+  geom_line(
+    data = pred_t4,
+    aes(y = fit, colour = Cumul_N, group = Cumul_N),
+    linewidth = 2,
+    linetype = "solid",
+    show.legend = FALSE) +
   
-  geom_ribbon(data = subset(newdat_t4_Ecost, Cumul_N == 1620),aes(x = DSI, ymin = lwr, ymax = upr),
-              inherit.aes = FALSE,fill = col_1620, alpha = 0.10, colour = NA) +
+  geom_point(
+    aes(
+      y = Ecost,
+      shape = factor(Drought_trt),
+      fill = Cumul_N),
+    colour = "grey20",
+    stroke = 0.6,
+    size = 3.5, alpha=0.8) +
   
-  # fit lines
-  geom_line(data = subset(newdat_t4_Ecost, Cumul_N == 540),aes(x = DSI, y = fit),
-            inherit.aes = FALSE,color = col_540, linewidth = 2.1, alpha = 0.95, linetype = "dashed") +
+  scale_shape_manual(
+    values = c(24, 22, 21),
+    name = "Drought Scenario") +
   
-  geom_line(data = subset(newdat_t4_Ecost, Cumul_N == 1620),aes(x = DSI, y = fit),
-            inherit.aes = FALSE,color = col_1620, linewidth = 2.1, alpha = 0.95, linetype = "dashed") +
+  scale_fill_gradientn(
+    colours = scales::alpha(pal_N, 0.6),
+    values = N_positions,
+    limits = range(N_values),
+    breaks = c(525, 1100, 1680),
+    name = "N level",
+    guide = guide_colourbar(
+      barheight = grid::unit(4, "cm"),
+      order = 1 )) +
+  
+  scale_colour_gradientn(
+    colours = pal_N,
+    values = N_positions,
+    limits = range(N_values),
+    guide = "none" ) +
+  
+  guides(
+    shape = guide_legend(
+      override.aes = list(fill = "white", size = 4),
+      order = 2)) +
   
   coord_cartesian(xlim = range(DSI_range_t4)) +
   
+  labs(
+    x = expression(italic(DSI)),
+    y = expression(plain(a)["plant"]~"(g roots g water"^{-1}*")")
+  ) +
+  
   theme_classic(base_size = 16) +
+  
   theme(
     legend.position = "right",
     legend.title = element_text(size = 14),
     legend.text  = element_text(size = 12),
-    axis.title.y = element_text(size = 18, colour = "black"),
-    axis.title.x = element_text(size = 18, colour = "black"),
+    axis.title   = element_text(size = 18, colour = "black"),
     axis.text    = element_text(size = 14, colour = "black"),
-    plot.background  = element_rect(fill = "white", colour = NA),
-    panel.background = element_rect(fill = "white", colour = NA),
-    axis.line = element_line(linewidth = 0.8, colour = "black")) +
-  ylab(expression(italic(a)[plant] ~(g ~ roots ~ L ~ water^{-1}))) +
- # ylab(expression(italic('a')['plant'])) +
-  xlab(expression(italic('DSI')))
+    axis.line    = element_line(linewidth = 0.8))
 
 Ecost_plot_t4
+###################################################################################
+######################## Ncost ############################################
+hist(stat_t4$Ncost)
+hist(log(stat_t4$Ncost))
+
+Ncost_lm_t4 <- lm(log(Ncost)~ Cumul_N*DSI,
+                  data = stat_t4)
+
+Anova(Ncost_lm_t4) # N effects and interactions
+
+summary(Ncost_lm_t4)
+shapiro.test(residuals(Ncost_lm_t4)) 
+outlierTest(Ncost_lm_t4)  
+AIC(Ncost_lm_t4) # 508.1741
+vif(Ncost_lm_t4) # no colinerarity
+plot(resid(Ncost_lm_t4) ~ fitted(Ncost_lm_t4)) ## good
+r.squaredGLMM(Ncost_lm_t4) 
+qqnorm(residuals(Ncost_lm_t4))
+qqline(residuals(Ncost_lm_t4))
+densityPlot(residuals(Ncost_lm_t4))
+
+residuals <- resid(Ncost_lm_t4)
+hist(residuals, breaks = 20, main = "Histogram of Residuals") ## not bad
+
+################## Predictions ################################################
+pred_Ncost <- predict(
+  Ncost_lm_t4,
+  newdata = newdat_t4,
+  interval = "confidence")
+newdat_t4$fit <- exp(pred_Ncost[, "fit"])
+newdat_t4$lwr <- exp(pred_Ncost[, "lwr"])
+newdat_t4$upr <- exp(pred_Ncost[, "upr"])
+
+################## Slope significance ##########################################
+
+slopes_Ncost <- emtrends(
+  Ncost_lm_t4, ~ Cumul_N, var = "DSI",
+  at = list(Cumul_N = cumul_N_levels))
+
+slopes_summary <- as.data.frame(
+  summary(slopes_Ncost, infer = c(TRUE, TRUE)))
+
+print(slopes_summary)
+
+# Select significant slopes
+sig_N <- subset(slopes_summary, p.value < 0.05)$Cumul_N
+pred_t4 <- subset(newdat_t4, Cumul_N %in% sig_N)
+
+################## Figure: Ncost ############################################
+Ncost_plot_t4 <- ggplot(stat_t4, aes(x = DSI)) +
+  
+  geom_ribbon(
+    data = pred_t4,
+    aes(ymin = lwr, ymax = upr, fill = Cumul_N, group = Cumul_N),
+    alpha = 0.12,
+    colour = NA,
+    show.legend = FALSE) +
+  
+  geom_line(
+    data = pred_t4,
+    aes(y = fit, colour = Cumul_N, group = Cumul_N),
+    linewidth = 2,
+    linetype = "solid",
+    show.legend = FALSE) +
+  
+  geom_point(
+    aes(
+      y = Ncost,
+      shape = factor(Drought_trt),
+      fill = Cumul_N),
+    colour = "grey20",
+    stroke = 0.6,
+    size = 3.5, alpha=0.8) +
+  
+  scale_shape_manual(
+    values = c(24, 22, 21),
+    name = "Drought Scenario") +
+  
+  scale_fill_gradientn(
+    colours = scales::alpha(pal_N, 0.6),
+    values = N_positions,
+    limits = range(N_values),
+    breaks = c(525, 1100, 1680),
+    name = "N level",
+    guide = guide_colourbar(
+      barheight = grid::unit(4, "cm"),
+      order = 1 )) +
+  
+  scale_colour_gradientn(
+    colours = pal_N,
+    values = N_positions,
+    limits = range(N_values),
+    guide = "none" ) +
+  
+  guides(
+    shape = guide_legend(
+      override.aes = list(fill = "white", size = 4),
+      order = 2)) +
+  
+  coord_cartesian(xlim = range(DSI_range_t4)) +
+  
+  labs(
+    x = expression(italic(DSI)),
+    y = expression(plain(b)["plant"]~"(g roots gN Leaves"^{-1}*")")
+  ) +
+  
+  theme_classic(base_size = 16) +
+  
+  theme(
+    legend.position = "right",
+    legend.title = element_text(size = 14),
+    legend.text  = element_text(size = 12),
+    axis.title   = element_text(size = 18, colour = "black"),
+    axis.text    = element_text(size = 14, colour = "black"),
+    axis.line    = element_line(linewidth = 0.8))
+
+Ncost_plot_t4
 
 ######################################################################################################################
 ############################## betaplant ####################################################
@@ -295,7 +408,7 @@ names(stat_t4)
 hist(log(stat_t4$betaplant))
 betaplant_lm_t4 <- lm(log(betaplant)~ Cumul_N*DSI,
                     data = stat_t4)
-Anova(betaplant_lm_t4) # N effects and interaction. plus mariginal drought effects 
+Anova(betaplant_lm_t4) # N effects and interaction. plus  drought effects 
 summary(betaplant_lm_t4) 
 shapiro.test(residuals(betaplant_lm_t4)) 
 outlierTest(betaplant_lm_t4)  
@@ -313,65 +426,99 @@ hist(residuals, breaks = 20, main = "Histogram of Residuals") ## not bad
 summary(betaplant_lm_t4)
 range(stat_t4$betaplant)
 
-newdat_t4_betaplant<- expand.grid(DSI  = DSI_range_t4, Cumul_N = cumul_N_levels)
+################## Predictions ################################################
+pred_betaplant <- predict(
+  betaplant_lm_t4,
+  newdata = newdat_t4,
+  interval = "confidence")
+newdat_t4$fit <- exp(pred_betaplant[, "fit"])
+newdat_t4$lwr <- exp(pred_betaplant[, "lwr"])
+newdat_t4$upr <- exp(pred_betaplant[, "upr"])
 
-# Predictions + 95% confidence interval 
-pred_log_betaplant <- predict(betaplant_lm_t4, newdata = newdat_t4_betaplant, interval = "confidence")
-newdat_t4_betaplant$fit <- exp(pred_log_betaplant[, "fit"])
-newdat_t4_betaplant$lwr <- exp(pred_log_betaplant[, "lwr"])
-newdat_t4_betaplant$upr <- exp(pred_log_betaplant[, "upr"])
-names(newdat_t4_betaplant)
+################## Slope significance ##########################################
 
-#################################################################################################
-#################################################################################################
-slopes_betaplant<-  emtrends(betaplant_lm_t4, ~ Cumul_N, var = "DSI",
-                            at = list(Cumul_N = c(540, 1620)))
-summary(slopes_betaplant, infer = c(TRUE, TRUE))
+slopes_betaplant <- emtrends(
+  betaplant_lm_t4, ~ Cumul_N, var = "DSI",
+  at = list(Cumul_N = cumul_N_levels))
 
-################## Figures : betaplant ################################################
+slopes_summary <- as.data.frame(
+  summary(slopes_betaplant, infer = c(TRUE, TRUE)))
 
-# colors
-pal_line <- viridis(100, option = "cviridis", direction = -1)
-col_540  <- pal_line[10]
-col_1620 <- pal_line[90]
+print(slopes_summary)
 
-betaplant_plot_t4 <- ggplot(stat_t4, aes(x = DSI, y = betaplant)) +
+# Select significant slopes
+sig_N <- subset(slopes_summary, p.value < 0.05)$Cumul_N
+pred_t4 <- subset(newdat_t4, Cumul_N %in% sig_N)
+
+################## Figure: betaplant ############################################
+betaplant_plot_t4 <- ggplot(stat_t4, aes(x = DSI)) +
   
-  geom_point(aes(shape = factor(Drought_trt), color = Cumul_N),
-             size = 3.5, alpha = 1) +
-  scale_shape_manual(values = c(17, 15, 16), name = "Drought Scenario") +
-  scale_color_viridis_c(option = "cviridis", direction = -1, name = "N level", end = 0.95) +
+  geom_ribbon(
+    data = pred_t4,
+    aes(ymin = lwr, ymax = upr, fill = Cumul_N, group = Cumul_N),
+    alpha = 0.12,
+    colour = NA,
+    show.legend = FALSE) +
   
-  geom_ribbon(data = subset(newdat_t4_betaplant, Cumul_N == 540),aes(x = DSI, ymin = lwr, ymax = upr),
-              inherit.aes = FALSE,fill = col_540, alpha = 0.10, colour = NA) +
+  geom_line(
+    data = pred_t4,
+    aes(y = fit, colour = Cumul_N, group = Cumul_N),
+    linewidth = 2,
+    linetype = "solid",
+    show.legend = FALSE) +
   
-  geom_ribbon(data = subset(newdat_t4_betaplant, Cumul_N == 1620),aes(x = DSI, ymin = lwr, ymax = upr),
-              inherit.aes = FALSE,fill = col_1620, alpha = 0.10, colour = NA) +
+  geom_point(
+    aes(
+      y = betaplant,
+      shape = factor(Drought_trt),
+      fill = Cumul_N),
+    colour = "grey20",
+    stroke = 0.6,
+    size = 3.5, alpha=0.8) +
   
-  # fit lines
-  geom_line(data = subset(newdat_t4_betaplant, Cumul_N == 540),aes(x = DSI, y = fit),
-            inherit.aes = FALSE,color = col_540, linewidth = 2.1, alpha = 0.95) +
+  scale_shape_manual(
+    values = c(24, 22, 21),
+    name = "Drought Scenario") +
   
-  geom_line(data = subset(newdat_t4_betaplant, Cumul_N == 1620),aes(x = DSI, y = fit),
-            inherit.aes = FALSE,color = col_1620, linewidth = 2.1, alpha = 0.95, linetype = "dashed") +
+  scale_fill_gradientn(
+    colours = scales::alpha(pal_N, 0.6),
+    values = N_positions,
+    limits = range(N_values),
+    breaks = c(525, 1100, 1680),
+    name = "N level",
+    guide = guide_colourbar(
+      barheight = grid::unit(4, "cm"),
+      order = 1 )) +
+  
+  scale_colour_gradientn(
+    colours = pal_N,
+    values = N_positions,
+    limits = range(N_values),
+    guide = "none" ) +
+  
+  guides(
+    shape = guide_legend(
+      override.aes = list(fill = "white", size = 4),
+      order = 2)) +
   
   coord_cartesian(xlim = range(DSI_range_t4)) +
   
+  labs(
+    x = expression(italic(DSI)),
+    y = expression(italic(beta)["plant"] ~ (g~water~g~N~leaves^{-1})))+ 
+  
   theme_classic(base_size = 16) +
+  
   theme(
     legend.position = "right",
     legend.title = element_text(size = 14),
     legend.text  = element_text(size = 12),
-    axis.title.y = element_text(size = 18, colour = "black"),
-    axis.title.x = element_text(size = 18, colour = "black"),
+    axis.title   = element_text(size = 18, colour = "black"),
     axis.text    = element_text(size = 14, colour = "black"),
-    plot.background  = element_rect(fill = "white", colour = NA),
-    panel.background = element_rect(fill = "white", colour = NA),
-    axis.line = element_line(linewidth = 0.8, colour = "black")) +
-  
-  ylab(expression(italic(beta)[plant] ~ (L ~ water ~ gN ~ leaves^{-1})))
-  xlab(expression(italic('DSI')))
+    axis.line    = element_line(linewidth = 0.8))
+
 betaplant_plot_t4
+
 
 ####################### Structural equation model ################################
 plot(stat_t4$betaleaf, stat_t4$vcmax_tleaf)
